@@ -4,6 +4,8 @@
   --panel2: #232a33;
   --text: #eef1f5;
   --dim: #98a2b0;
+  --help: #9ca3af; /* settings helper text */
+  --pill: #39424e; /* active segment */
   --accent: #5ab0ff;
   --fav: #ff5a7a;
   --talk: #f5b942;
@@ -29,6 +31,8 @@
     --panel2: #e9edf2;
     --text: #151a20;
     --dim: #5b6674;
+    --help: #5b6674;
+    --pill: #ffffff;
     --accent: #0a6cd1;
     --talk: #a8670a;
     --line: #d5dbe3;
@@ -42,6 +46,8 @@
   --panel2: #e9edf2;
   --text: #151a20;
   --dim: #5b6674;
+  --help: #5b6674;
+  --pill: #ffffff;
   --accent: #0a6cd1;
   --talk: #a8670a;
   --line: #d5dbe3;
@@ -54,6 +60,8 @@
   --panel2: #1e1813;
   --text: #dcc4a2;
   --dim: #8f7a60;
+  --help: #8f7a60;
+  --pill: #3a2e23;
   --accent: #d98a3a;
   --on-accent: #1a1007;
   --fav: #c96456;
@@ -200,53 +208,94 @@ input[type="range"] { flex: 1; min-height: 44px; accent-color: var(--accent); ba
   top: 50%; left: 50%; transform: translate(-50%, -50%); color: currentColor;
 }
 
-/* Settings: grouped cards of rows, label on the left and a compact control on the right. */
-.set { display: grid; gap: 20px; }
-.set [hidden] { display: none !important; } /* rows set display, which would beat the attribute */
-.set-group h3 { margin: 0 0 6px 4px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-.set-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.set-card > * + * { border-top: 1px solid var(--line); }
-.set-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; }
-.set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; }
-.set-lbl { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--text); font-size: .92rem; }
-.set-lbl small { color: var(--dim); font-size: .76rem; }
-.set-row select { width: min(210px, 52%); min-height: 38px; padding: 6px 10px; flex: none; }
-.set-row input[type="number"] { width: 72px; min-height: 38px; padding: 6px 10px; flex: none; }
-.set-row .secondary.small { min-height: 36px; padding: 0 16px; flex: none; }
+/* Settings: flat sections split by hairlines, label on the left and a compact control on the right.
+   The greys are mixed from --text so the same rules work in the light and night themes. */
+.sheet.set-sheet {
+  --hair: color-mix(in srgb, var(--text) 8%, transparent);
+  --edge: color-mix(in srgb, var(--text) 10%, transparent);
+  --field: color-mix(in srgb, var(--text) 5%, var(--bg));
+  padding: 0 0 calc(var(--sab) + 16px); gap: 0;
+  scroll-padding-top: calc(var(--sat) + 72px); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent;
+}
+.set-head {
+  position: sticky; top: 0; z-index: 2; flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(var(--sat) + 8px) 12px 8px 20px; background: var(--bg); border-bottom: 1px solid var(--hair);
+}
+.set-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.set-head .ib { min-width: 40px; min-height: 40px; color: var(--help); transition: background .15s, color .15s; }
+.set-head .ib .ic { width: 20px; height: 20px; }
+@media (min-width: 680px) { .set-head { padding-top: 8px; } } /* the floating panel already clears the notch */
 
-/* Loop count and fade-out sit under Looping tracks, indented and side by side. */
-.set-sub { display: grid; grid-template-columns: 1fr 1fr; margin: 0 14px 10px; border: 0 !important; border-left: 2px solid var(--accent) !important; background: var(--panel2); border-radius: 0 10px 10px 0; }
-.set-sub .set-row { min-height: 48px; padding: 6px 12px; }
-.set-sub .set-lbl { font-size: .85rem; color: var(--dim); }
-.set-sub input[type="number"] { width: 64px; background: var(--panel); }
-@media (max-width: 420px) { .set-sub { grid-template-columns: 1fr; } }
+.set { padding: 0 20px; }
+.set-group { padding: 28px 0; display: grid; gap: 20px; }
+.set-group + .set-group, .set-foot { border-top: 1px solid var(--hair); }
+.set-group h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--help); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
+.set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.set-lbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; }
+.set-lbl small { color: var(--help); font-size: 12px; font-weight: 400; }
+
+/* Fields */
+.set select, .set input[type="number"] {
+  height: 40px; min-height: 0; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px;
+  background-color: var(--field); font-size: 14px; transition: border-color .15s, box-shadow .15s;
+}
+.set select {
+  flex: none; width: min(210px, 52%); padding-right: 32px; text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b95a3' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
+}
+.set select option { background: var(--panel); color: var(--text); }
+.set select:focus-visible, .set input[type="number"]:focus-visible {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+@media (pointer: coarse) { .set select, .set input[type="number"] { font-size: 16px; } } /* iOS zooms into smaller fields */
+.set-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.set-pair label { display: grid; gap: 6px; min-width: 0; }
 
 /* Toggle switch: a checkbox drawn as a track and a knob. */
-.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; transition: background .15s; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--dim); transition: transform .15s, background .15s; }
-.switch:checked { background: var(--accent); border-color: var(--accent); }
-.switch:checked::after { transform: translateX(18px); background: var(--on-accent); }
-.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 42px; height: 24px; margin: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 20%, var(--bg)); cursor: pointer; transition: background .2s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .35); transition: transform .2s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(18px); }
+:root[data-theme="night"] .switch::after { background: var(--text); }
+:root[data-theme="night"] .switch:checked::after { background: var(--on-accent); }
 
 /* Segmented control built from radios, so arrow keys and screen readers work as usual. */
-.seg { display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
-.seg label { flex: 1; position: relative; }
-.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.seg span { display: grid; place-items: center; min-height: 34px; padding: 0 4px; border-radius: 7px; font-size: .84rem; color: var(--dim); white-space: nowrap; }
-.seg input:checked + span { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
+.seg { display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--field); border: 1px solid var(--edge); }
+.seg label { flex: 1; min-width: 0; position: relative; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: grid; place-items: center; height: 32px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--help); white-space: nowrap; transition: background .15s, color .15s; }
+.seg input:checked + span { background: var(--pill); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .25), 0 0 0 1px var(--hair); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* Error log: a row with a chevron that opens the log underneath. */
-.set-row-d summary { list-style: none; cursor: pointer; }
-.set-row-d summary::-webkit-details-marker { display: none; }
-.set-row-d .chev { width: 22px; height: 22px; color: var(--dim); transition: transform .15s; }
-.set-row-d[open] .chev { transform: rotate(90deg); }
-#errlog { white-space: pre-wrap; word-break: break-all; font-size: .72rem; max-height: 40vh; overflow: auto; margin: 0; padding: 0 14px 12px; color: var(--dim); }
+.set-btn { flex: none; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--edge); background: var(--field); font-size: 13px; font-weight: 500; transition: background .15s; }
+.set-btn:disabled { opacity: .45; cursor: default; }
+
+/* Error log: a row with one chevron that turns when the log opens underneath. */
+.set-log summary { list-style: none; cursor: pointer; border-radius: 8px; }
+.set-log summary::-webkit-details-marker { display: none; }
+.set-log summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.set-log .chev { width: 20px; height: 20px; color: var(--help); transition: transform .2s, color .15s; }
+.set-log[open] .chev { transform: rotate(90deg); }
+#errlog { white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.5; max-height: 40vh; overflow: auto; margin: 8px 0 0; padding: 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: var(--help); }
 
 /* Sign out: kept apart at the bottom, quiet until hovered. */
-.set-foot { border-top: 1px solid var(--line); padding-top: 12px; display: flex; justify-content: center; }
-.ghost-danger { min-height: 40px; padding: 0 18px; border-radius: 10px; color: var(--danger); font-weight: 600; }
-.ghost-danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.set-foot { padding-top: 12px; }
+.set-out { width: 100%; height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; color: color-mix(in srgb, var(--danger) 85%, var(--help)); font-size: 14px; font-weight: 500; transition: background .15s, color .15s; }
+.set-out .ic { width: 18px; height: 18px; }
+.set-out:active { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+
+@media (hover: hover) { /* touch screens would keep the hover look after a tap */
+  .set-head .ib:hover { background: var(--hair); color: var(--text); }
+  .set select:hover, .set input[type="number"]:hover { border-color: color-mix(in srgb, var(--text) 20%, transparent); }
+  .set select:focus-visible, .set input[type="number"]:focus-visible { border-color: var(--accent); }
+  .seg label:hover span, .set-log summary:hover .chev { color: var(--text); }
+  .set-btn:not(:disabled):hover { background: color-mix(in srgb, var(--text) 11%, var(--bg)); }
+  .set-out:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+}
+@media (prefers-reduced-motion: reduce) { .set-sheet *, .switch::after { transition: none !important; } }
 
 .toast {
   position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
