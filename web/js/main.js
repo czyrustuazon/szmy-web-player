@@ -1088,6 +1088,7 @@ function applySettings(s) {
   state.viz?.setMode(s.vizMode);
   vol.value = String(s.volume);
   $('#set-loop').value = s.loopMode;
+  $('#loop-sub').hidden = s.loopMode !== 'count'; // count and fade-out only apply to "loop N times"
   $('#set-count').value = String(s.loopCount);
   $('#set-fade').value = String(s.fadeSeconds);
   $('#set-viz').value = s.vizMode;
@@ -1130,7 +1131,7 @@ $('#set-upnext-ttl').addEventListener('change', (e) => {
   upNext.touch(); // the new time counts from now
   saveUpNext();
 });
-$('#set-theme').value = window.mmpTheme.get();
+for (const r of document.querySelectorAll('#set-theme input')) r.checked = r.value === window.mmpTheme.get();
 $('#set-theme').addEventListener('change', (e) => window.mmpTheme.set(e.target.value));
 
 bind('#set-close', () => ($('#settings').hidden = true));
@@ -1262,8 +1263,8 @@ async function startApp() {
   $('#app').hidden = false;
   if (state.started) return reloadView();
   state.started = true;
-  $('#btn-logout').hidden = !state.caps.authRequired; // nothing to sign out of in open-access mode
-  $('#btn-fixnames').hidden = !state.caps.canDelete; // a read-only library cannot be renamed
+  $('#set-account').hidden = !state.caps.authRequired; // nothing to sign out of in open-access mode
+  $('#row-fixnames').hidden = !state.caps.canDelete; // a read-only library cannot be renamed
   state.uploadView = initUploadView({
     caps: state.caps,
     onUploaded: libraryChanged,

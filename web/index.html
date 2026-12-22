@@ -178,50 +178,81 @@
     <span class="sp"></span>
     <button id="set-close" class="ib" aria-label="Close settings"><svg class="ic"><use href="#i-close"/></svg></button>
   </div>
-  <div class="form">
-    <label>Looping tracks
-      <select id="set-loop">
-        <option value="count">Loop N times, then fade out</option>
-        <option value="forever">Loop forever</option>
-        <option value="once">Play once (ignore loop)</option>
-      </select>
-    </label>
-    <label>Loop count <input id="set-count" type="number" min="1" max="20" inputmode="numeric"></label>
-    <label>Fade-out seconds <input id="set-fade" type="number" min="0" max="30" inputmode="numeric"></label>
-    <label>Visualizer
-      <select id="set-viz"><option value="bars">Equalizer bars</option><option value="scope">Waveform</option><option value="off">Off</option></select>
-    </label>
-    <label>Even out volume
-      <select id="set-normalize">
-        <option value="standard">On: every track at one level</option>
-        <option value="quiet">On, lower level: more quiet tracks raised fully</option>
-        <option value="off">Off: play files as they are</option>
-      </select>
-    </label>
-    <label>Clear up next after it sits unused for
-      <select id="set-upnext-ttl">
-        <option value="30">30 minutes</option>
-        <option value="60">1 hour</option>
-        <option value="120">2 hours</option>
-        <option value="240">4 hours</option>
-        <option value="480">8 hours</option>
-        <option value="1440">1 day</option>
-        <option value="0">Never</option>
-      </select>
-    </label>
-    <label>Theme
-      <select id="set-theme">
-        <option value="system">Match system</option>
-        <option value="dark">Dark</option>
-        <option value="light">Light</option>
-        <option value="night">Night (warm, dim)</option>
-        <option value="auto-night">Night from 10 pm to 7 am</option>
-      </select>
-    </label>
-    <label class="check"><input id="set-guard" type="checkbox"> Require a double press for lock-screen next / previous</label>
-    <button id="btn-fixnames" class="secondary" type="button">Fix garbled names (#U3010…)</button>
-    <details><summary>Error log</summary><pre id="errlog"></pre></details>
-    <button id="btn-logout" class="danger">Sign out</button>
+  <div class="set">
+    <section class="set-group" aria-labelledby="sg-play">
+      <h3 id="sg-play">Playback</h3>
+      <div class="set-card">
+        <label class="set-row"><span class="set-lbl">Looping tracks</span>
+          <select id="set-loop">
+            <option value="count">Loop, then fade</option>
+            <option value="forever">Loop forever</option>
+            <option value="once">Play once (ignore loop)</option>
+          </select>
+        </label>
+        <div id="loop-sub" class="set-sub">
+          <label class="set-row"><span class="set-lbl">Loop count</span><input id="set-count" type="number" min="1" max="20" inputmode="numeric"></label>
+          <label class="set-row"><span class="set-lbl">Fade-out (sec)</span><input id="set-fade" type="number" min="0" max="30" inputmode="numeric"></label>
+        </div>
+        <label class="set-row"><span class="set-lbl">Volume leveling<small>Plays every track at one loudness</small></span>
+          <select id="set-normalize">
+            <option value="standard">Standard</option>
+            <option value="quiet">Lower (lifts more quiet tracks)</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="set-row"><span class="set-lbl">Auto-clear up next<small>After it sits unused</small></span>
+          <select id="set-upnext-ttl">
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="120">2 hours</option>
+            <option value="240">4 hours</option>
+            <option value="480">8 hours</option>
+            <option value="1440">1 day</option>
+            <option value="0">Never</option>
+          </select>
+        </label>
+        <label class="set-row"><span class="set-lbl">Double-press lock screen to skip<small>Stops stray next / previous presses</small></span>
+          <input id="set-guard" class="switch" type="checkbox" role="switch">
+        </label>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-look">
+      <h3 id="sg-look">Appearance</h3>
+      <div class="set-card">
+        <label class="set-row"><span class="set-lbl">Visualizer</span>
+          <select id="set-viz"><option value="bars">Equalizer bars</option><option value="scope">Waveform</option><option value="off">Off</option></select>
+        </label>
+        <div class="set-row stack">
+          <span class="set-lbl" id="theme-lbl">Theme<small>Auto turns Night on from 10 pm to 7 am</small></span>
+          <div id="set-theme" class="seg" role="radiogroup" aria-labelledby="theme-lbl">
+            <label><input type="radio" name="theme" value="system"><span>System</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+            <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+            <label><input type="radio" name="theme" value="night"><span>Night</span></label>
+            <label><input type="radio" name="theme" value="auto-night"><span>Auto</span></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-fix">
+      <h3 id="sg-fix">Troubleshooting</h3>
+      <div class="set-card">
+        <div id="row-fixnames" class="set-row">
+          <span class="set-lbl">Fix garbled track names<small>Repairs broken encoding like #U3010</small></span>
+          <button id="btn-fixnames" class="secondary small" type="button">Run</button>
+        </div>
+        <details class="set-row-d">
+          <summary class="set-row"><span class="set-lbl">Error log</span><svg class="ic chev"><use href="#i-chev"/></svg></summary>
+          <pre id="errlog"></pre>
+        </details>
+      </div>
+    </section>
+
+    <div id="set-account" class="set-foot">
+      <button id="btn-logout" class="ghost-danger" type="button">Sign out</button>
+    </div>
   </div>
 </section>
 
