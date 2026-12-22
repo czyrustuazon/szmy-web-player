@@ -22,6 +22,7 @@ import (
 	"masterplayer/internal/errlog"
 	"masterplayer/internal/google"
 	"masterplayer/internal/library"
+	"masterplayer/internal/loudness"
 	"masterplayer/internal/store"
 	"masterplayer/internal/transcode"
 	"masterplayer/internal/upload"
@@ -98,7 +99,11 @@ func run(cfg config.Config) error {
 
 	// ffmpeg converts the formats browsers cannot play (WMA, APE, WavPack, WMV, FLV...) to FLAC once.
 	var ff *transcode.Service
+	var loud *loudness.Service
 	if bin, err := exec.LookPath("ffmpeg"); err == nil {
+		if loud, err = setupLoudness(cfg, lib, bin, logger); err != nil {
+			return err
+		}
 		if probe, err := exec.LookPath("ffprobe"); err == nil {
 			ff, err = transcode.New(transcode.FFmpeg{Bin: bin, Probe: probe}, filepath.Join(cfg.CacheDir(), "ffmpeg"),
 				cfg.TranscodeWorkers, cfg.CacheMB<<20, transcode.WithExt(".flac"), transcode.WithTimeout(15*time.Minute))
@@ -137,7 +142,7 @@ func run(cfg config.Config) error {
 		fmt.Printf("Google sign-in on for %d address(es); redirect URI to register: %s\n", len(cfg.AllowedEmails), cfg.GoogleRedirectURL())
 	}
 
-	srv := api.New(api.Deps{Cfg: cfg, Lib: lib, Store: st, Auth: a, TX: tx, FF: ff, Up: up, Log: logger, Static: web.FS, Access: policy, Google: gc})
+	srv := api.New(api.Deps{Cfg: cfg, Lib: lib, Store: st, Auth: a, TX: tx, FF: ff, Up: up, Log: logger, Static: web.FS, Access: policy, Google: gc, Loud: loud})
 	httpSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           srv.Handler(),
@@ -149,6 +154,12 @@ func run(cfg config.Config) error {
 	defer stop()
 	go purgeLoop(ctx, lib, time.Duration(cfg.TrashMinutes)*time.Minute, logger)
 	go up.RunJanitor(ctx, time.Duration(cfg.UploadTTLHours)*time.Hour, time.Hour)
+	loudDone := make(chan struct{})
+	if loud != nil {
+		go func() { loud.Run(ctx); close(loudDone) }()
+	} else {
+		close(loudDone)
+	}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpSrv.ListenAndServe() }()
@@ -164,7 +175,53 @@ func run(cfg config.Config) error {
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return httpSrv.Shutdown(shutdownCtx)
+	err = httpSrv.Shutdown(shutdownCtx)
+	<-loudDone // it saves its results on the way out
+	return err
+}
+
+// setupLoudness measures every track's loudness with ffmpeg (game audio through vgmstream
+// first) so the player can even out the volume. The background work runs under nice when
+// it can, so it never competes with playback or conversions.
+func setupLoudness(cfg config.Config, lib *library.Library, ffmpeg string, logger *errlog.Logger) (*loudness.Service, error) {
+	var low transcode.ExecFunc
+	if nice, err := exec.LookPath("nice"); err == nil {
+		low = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			return exec.CommandContext(ctx, nice, append([]string{"-n", "19", name}, args...)...).CombinedOutput()
+		}
+	}
+	m := loudness.Measurer{
+		Meter:   transcode.FFmpeg{Bin: ffmpeg, Exec: low}.Loudness,
+		TempDir: filepath.Join(cfg.CacheDir(), "loudness"),
+	}
+	loudness.ClearTemp(m.TempDir)
+	if bin, err := exec.LookPath(cfg.VgmstreamBin); err == nil {
+		m.Decode = transcode.VGMStream{Bin: bin, Exec: low}.Decode
+	}
+	list := func() []string {
+		es, err := lib.Tracks("")
+		if err != nil {
+			logger.Append(errlog.CodeIO, "loudness", "", err.Error())
+			return nil
+		}
+		rels := make([]string, len(es))
+		for i, e := range es {
+			rels[i] = e.Path
+		}
+		return rels
+	}
+	onError := func(rel string, err error) { logger.Append(errlog.CodeDecode, "loudness", rel, err.Error()) }
+	path := filepath.Join(cfg.DataDir, "loudness.json")
+	opts := loudness.Options{List: list, OnError: onError}
+	svc, err := loudness.Open(path, m.Measure, lib.Kind, opts)
+	if err != nil && os.Rename(path, path+".bad") == nil { // only a cache: start it again
+		fmt.Printf("warning: %v; moved it to %s.bad and measuring again\n", err, path)
+		svc, err = loudness.Open(path, m.Measure, lib.Kind, opts)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("loudness results: %w", err)
+	}
+	return svc, nil
 }
 
 func purgeLoop(ctx context.Context, lib *library.Library, maxAge time.Duration, logger *errlog.Logger) {

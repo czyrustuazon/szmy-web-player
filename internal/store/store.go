@@ -24,11 +24,12 @@ type Settings struct {
 	FadeSeconds int     `json:"fadeSeconds"` // fade-out after the last loop
 	VizMode     string  `json:"vizMode"`     // bars | scope | off
 	SkipGuard   bool    `json:"skipGuard"`   // require a double press of lock-screen next/previous
+	EvenVolume  string  `json:"normalize"`   // even out loudness: off | standard (-14 LUFS) | quiet (-18 LUFS)
 }
 
 // DefaultSettings are used until the user changes something.
 func DefaultSettings() Settings {
-	return Settings{Repeat: "off", Volume: 1, LoopMode: "count", LoopCount: 2, FadeSeconds: 10, VizMode: "bars"}
+	return Settings{Repeat: "off", Volume: 1, LoopMode: "count", LoopCount: 2, FadeSeconds: 10, VizMode: "bars", EvenVolume: "standard"}
 }
 
 func oneOf(v string, allowed ...string) bool {
@@ -51,6 +52,9 @@ func (s Settings) Normalize() Settings {
 	}
 	if !oneOf(s.VizMode, "bars", "scope", "off") {
 		s.VizMode = d.VizMode
+	}
+	if !oneOf(s.EvenVolume, "off", "standard", "quiet") {
+		s.EvenVolume = d.EvenVolume
 	}
 	if s.Volume < 0 || math.IsNaN(s.Volume) {
 		s.Volume = 0

@@ -44,6 +44,7 @@ export const api = {
   talk: () => request('GET', '/api/talk'),
   setTalk: (path, on) => request('POST', '/api/talk', { path, on }),
   meta: (p) => request('GET', `/api/meta?${q({ p })}`),
+  loudness: (p) => request('GET', `/api/loudness?${q({ p })}`), // null while not measured yet
   prefetch: (path) => request('POST', '/api/prefetch', { path }),
   deleteTrack: (p) => request('DELETE', `/api/track?${q({ p })}`),
   renameFolder: (path, name) => request('POST', '/api/rename', { path, name }),

@@ -1,10 +1,12 @@
 // Playback engine.
 //
-// Two paths share one Web Audio graph (source -> analyser -> volume -> out):
+// Two paths share one Web Audio graph (source -> level -> analyser -> volume -> out):
 //   element: a normal <audio> element streaming from the server (Range requests).
 //   buffer:  for tracks with loop points. The file is decoded fully and played
 //            by an AudioBufferSourceNode with loopStart/loopEnd, which loops
 //            sample-accurately and gaplessly.
+// The level gain evens out loudness: the server measures each track once (EBU R128) and
+// the gain brings it to a common target, so no track is much louder or quieter than the next.
 
 import { api } from './api.js';
 
@@ -12,6 +14,24 @@ import { api } from './api.js';
 export function loopPosition(elapsed, ls, le) {
   if (elapsed < le) return elapsed;
   return ls + ((elapsed - ls) % (le - ls));
+}
+
+// Loudness targets in LUFS for the "normalize" setting.
+export const LEVEL_TARGETS = { standard: -14, quiet: -18 };
+const PEAK_CEILING = -1; // dBTP: a quiet track is raised only until its loudest peak gets here
+const MAX_BOOST = 12;
+const MAX_CUT = -24;
+
+// Linear gain that brings a track measured at level.lufs (true peak level.peak, dBTP) to the
+// target of `mode`. Quiet tracks are never raised so far that their peaks would clip; loud ones
+// are always turned down. Unmeasured tracks, near-silent ones and mode "off" get 1 (unchanged).
+export function levelGain(level, mode) {
+  const target = LEVEL_TARGETS[mode];
+  if (target === undefined || !level || !Number.isFinite(level.lufs) || level.lufs <= -60) return 1;
+  let db = target - level.lufs;
+  if (db > 0 && Number.isFinite(level.peak)) db = Math.min(db, Math.max(0, PEAK_CEILING - level.peak));
+  db = Math.min(MAX_BOOST, Math.max(MAX_CUT, db));
+  return 10 ** (db / 20);
 }
 
 // Seconds of playback left until the loop section has played `count` times.
@@ -45,7 +65,10 @@ export class Player extends EventTarget {
     this.ctx = null;
     this.analyser = null;
     this.volGain = null;
+    this.levGain = null;
     this.volume = 1;
+    this.normalize = 'standard';
+    this.level = null; // the current track's measured loudness, when known
     this.loopCfg = { mode: 'count', count: 2, fade: 10 };
 
     this.mode = 'idle'; // idle | element | buffer
@@ -118,7 +141,9 @@ export class Player extends EventTarget {
     this.analyser.smoothingTimeConstant = 0.6;
     this.volGain = this.ctx.createGain();
     this.volGain.gain.value = this.volume;
-    this.ctx.createMediaElementSource(this.audio).connect(this.analyser);
+    this.levGain = this.ctx.createGain();
+    this.ctx.createMediaElementSource(this.audio).connect(this.levGain);
+    this.levGain.connect(this.analyser);
     this.analyser.connect(this.volGain);
     this.volGain.connect(this.ctx.destination);
     return this.ctx;
@@ -127,6 +152,29 @@ export class Player extends EventTarget {
   setVolume(v) {
     this.volume = Math.min(1, Math.max(0, v));
     if (this.volGain) this.volGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+  }
+
+  // Sets the loudness target ("off", "standard" or "quiet"); the current track follows smoothly.
+  setNormalize(mode) {
+    this.normalize = mode;
+    this._applyLevel(true);
+  }
+
+  // Hands in the loudness of `path` once the server has measured it. Arriving mid-track, the
+  // change is a gentle ramp rather than a jump.
+  setLevel(path, level) {
+    if (!this.track || this.track.path !== path) return;
+    this.level = level;
+    this._applyLevel(true);
+  }
+
+  _applyLevel(smooth) {
+    if (!this.levGain) return;
+    const g = this.levGain.gain;
+    const v = levelGain(this.level, this.normalize);
+    g.cancelScheduledValues(this.ctx.currentTime);
+    if (smooth) g.setTargetAtTime(v, this.ctx.currentTime, 0.6);
+    else g.setValueAtTime(v, this.ctx.currentTime);
   }
 
   setLoopConfig(cfg) {
@@ -192,6 +240,8 @@ export class Player extends EventTarget {
     this._pendingOffset = 0;
     this._emitState();
     this.ensureContext();
+    this.level = meta.loudness || null;
+    this._applyLevel(false); // before the first sample plays
     try {
       if (meta.loop && this.loopCfg.mode !== 'once') await this._loadBuffer(track, meta, position, token);
       else await this._loadElement(track, meta, position, token);
@@ -300,7 +350,7 @@ export class Player extends EventTarget {
     src.loopEnd = le;
     const gain = this.ctx.createGain();
     src.connect(gain);
-    gain.connect(this.analyser);
+    gain.connect(this.levGain);
 
     const now = this.ctx.currentTime;
     this._t0 = now - start;

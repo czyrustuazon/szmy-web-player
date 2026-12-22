@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -43,6 +45,53 @@ func (f FFmpeg) Decode(ctx context.Context, src, dst string) error {
 	_, err := runCommand(ctx, f.Exec, f.Bin, "-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file",
 		"-format_whitelist", formats, "-i", src, "-vn", "-map", "0:a:0", "-c:a", "flac", "-f", "flac", dst)
 	return err
+}
+
+// Loudness measures the first audio stream's integrated loudness (EBU R128, in LUFS) and
+// true peak (dBTP) with ffmpeg's ebur128 filter. framelog=verbose keeps the ten-a-second
+// frame lines out of the output at -v info, which still prints the summary.
+func (f FFmpeg) Loudness(ctx context.Context, src string) (lufs, peak float64, err error) {
+	out, err := runCommand(ctx, f.Exec, f.Bin, "-nostdin", "-hide_banner", "-nostats", "-v", "info",
+		"-protocol_whitelist", "file", "-format_whitelist", formats, "-i", src, "-vn", "-map", "0:a:0",
+		"-af", "ebur128=peak=true:framelog=verbose", "-f", "null", "-")
+	if err != nil {
+		return 0, 0, err
+	}
+	return ParseEBUR128(string(out))
+}
+
+var (
+	reLUFS = regexp.MustCompile(`(?m)^\s*I:\s*(\S+)\s+LUFS`)
+	rePeak = regexp.MustCompile(`(?m)^\s*Peak:\s*(\S+)\s+dBFS`)
+)
+
+// silenceDB stands in for -inf, which JSON cannot hold: ebur128 reports -70 LUFS for silence.
+const silenceDB = -70.0
+
+// ParseEBUR128 reads the summary ffmpeg's ebur128 filter prints when it finishes.
+// The last summary wins (one is printed per filter instance).
+func ParseEBUR128(out string) (lufs, peak float64, err error) {
+	num := func(re *regexp.Regexp, what string) (float64, error) {
+		m := re.FindAllStringSubmatch(out, -1)
+		if m == nil {
+			return 0, fmt.Errorf("ffmpeg printed no %s", what)
+		}
+		v, err := strconv.ParseFloat(m[len(m)-1][1], 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 1) {
+			return 0, fmt.Errorf("unreadable %s %q", what, m[len(m)-1][1])
+		}
+		if math.IsInf(v, -1) || v < silenceDB {
+			v = silenceDB
+		}
+		return v, nil
+	}
+	if lufs, err = num(reLUFS, "integrated loudness"); err != nil {
+		return 0, 0, err
+	}
+	if peak, err = num(rePeak, "true peak"); err != nil {
+		return 0, 0, err
+	}
+	return lufs, peak, nil
 }
 
 // ParseProbe reads the JSON printed by `ffprobe -print_format json -show_format -show_streams`.

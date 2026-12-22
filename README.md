@@ -95,6 +95,24 @@ browser and played through Web Audio with `loopStart`/`loopEnd`, which loops gap
 Settings choose what happens at the end of the intro: **loop N times then fade out**
 (default 2, 10 s fade, vgmstream's behaviour), **loop forever**, or **play once**.
 
+### Even volume
+
+With ffmpeg installed, the server measures how loud each track sounds (EBU R128 integrated
+loudness and true peak, ffmpeg's `ebur128` filter) and the player sets a gain for it, so tracks
+from different sources play at about the same level. The files are never changed.
+
+- **Settings → Even out volume** picks the level: **On** (−14 LUFS, like most streaming
+  services; the default), **On, lower level** (−18 LUFS: louder tracks come down further, which
+  leaves room to raise more quiet ones all the way), or **Off**.
+- A quiet track is raised only until its loudest peak reaches −1 dBTP, and by 12 dB at most, so
+  raising it never clips. A loud track is always turned down (by 24 dB at most).
+- At startup and every 6 hours, a background sweep measures every track that's new or changed,
+  one at a time, under `nice`. Game audio is rendered to a temporary WAV by vgmstream first. The
+  track that's playing and the next one jump the line. A track played before it's measured
+  starts at its own level, and the new level eases in a few seconds later.
+- Results are kept in `MP_DATA_DIR/loudness.json`. A file that ffmpeg can't read is listed in the
+  error log and isn't tried again until it changes.
+
 ## szmy features, in the browser
 
 | szmy | Here |

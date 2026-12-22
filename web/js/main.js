@@ -334,8 +334,26 @@ async function startTrack(t, { autoplay = true, position = 0, auto = false, sile
   const ok = await player.load(t, meta, { autoplay, position });
   if (!ok || token !== state.playToken) return;
   state.skips = 0;
+  if (!meta.loudness && state.caps?.loudness) awaitLevel(t.path, token);
   const nx = upNext.items[upNext.index + 1] || queue.peekNext();
   if (nx) api.prefetch(nx.path).catch(() => {});
+}
+
+// A track not measured yet starts at its own volume; the server measures it right away (a few
+// seconds), and the level is eased in when it arrives.
+async function awaitLevel(path, token) {
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, i < 5 ? 1000 : 3000));
+    if (token !== state.playToken) return;
+    let level;
+    try {
+      level = await api.loudness(path);
+    } catch {
+      return; // cannot be measured: it stays as it is
+    }
+    if (token !== state.playToken) return;
+    if (level) return void player.setLevel(path, level);
+  }
 }
 
 // What plays after the current track: up next goes first (like foobar2000's playback queue; its
@@ -1065,6 +1083,7 @@ function applySettings(s) {
   queue.setShuffle(s.shuffle);
   queue.setRepeat(s.repeat);
   player.setVolume(s.volume);
+  player.setNormalize(s.normalize);
   player.setLoopConfig({ mode: s.loopMode, count: s.loopCount, fade: s.fadeSeconds });
   state.viz?.setMode(s.vizMode);
   vol.value = String(s.volume);
@@ -1073,6 +1092,7 @@ function applySettings(s) {
   $('#set-fade').value = String(s.fadeSeconds);
   $('#set-viz').value = s.vizMode;
   $('#set-guard').checked = s.skipGuard;
+  $('#set-normalize').value = s.normalize;
   renderTransport();
   renderLoopBadge();
 }
@@ -1084,10 +1104,11 @@ function readSettingsForm() {
   s.fadeSeconds = Number($('#set-fade').value) || 0;
   s.vizMode = $('#set-viz').value;
   s.skipGuard = $('#set-guard').checked;
+  s.normalize = $('#set-normalize').value;
   applySettings(s);
   saveSettings();
 }
-['#set-loop', '#set-count', '#set-fade', '#set-viz', '#set-guard'].forEach((id) => $(id).addEventListener('change', readSettingsForm));
+['#set-loop', '#set-count', '#set-fade', '#set-viz', '#set-guard', '#set-normalize'].forEach((id) => $(id).addEventListener('change', readSettingsForm));
 
 bind('#btn-settings', async () => {
   $('#settings').hidden = false;

@@ -22,6 +22,7 @@ import (
 	"masterplayer/internal/errlog"
 	"masterplayer/internal/google"
 	"masterplayer/internal/library"
+	"masterplayer/internal/loudness"
 	"masterplayer/internal/meta"
 	"masterplayer/internal/sniff"
 	"masterplayer/internal/store"
@@ -53,8 +54,9 @@ type Deps struct {
 	Up     *upload.Manager
 	Log    *errlog.Logger
 	Static fs.FS
-	Access *access.Policy // who may connect at all; nil allows every address
-	Google *google.Client // Sign in with Google; nil when it is not configured
+	Access *access.Policy    // who may connect at all; nil allows every address
+	Google *google.Client    // Sign in with Google; nil when it is not configured
+	Loud   *loudness.Service // measured track loudness; nil when ffmpeg is not installed
 }
 
 type undoRec struct {
@@ -108,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/talk", s.protect(s.setTalk))
 	mux.HandleFunc("GET /api/meta", s.protect(s.meta))
 	mux.HandleFunc("POST /api/played", s.protect(s.played))
+	mux.HandleFunc("GET /api/loudness", s.protect(s.loudness))
 	mux.HandleFunc("GET /api/art", s.protect(s.art))
 	mux.HandleFunc("GET /api/stream", s.protect(s.stream))
 	mux.HandleFunc("POST /api/prefetch", s.protect(s.prefetch))
@@ -299,6 +302,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		out["canUpload"] = s.canUpload()
 		out["vgmstream"] = s.TX != nil
 		out["ffmpeg"] = s.FF != nil
+		out["loudness"] = s.Loud != nil
 		out["uploadDir"] = s.Cfg.UploadSubdir
 		out["maxUploadMB"] = s.Cfg.MaxUploadMB
 		out["sevenZip"] = s.Up.SevenZipAvailable()
@@ -512,6 +516,8 @@ type metaResp struct {
 	Fav        bool       `json:"fav"`
 	Talk       bool       `json:"talk"`
 	Plays      int        `json:"plays"`
+	// Loudness is missing until the track has been measured (it is queued when asked about).
+	Loudness *loudness.Level `json:"loudness,omitempty"`
 }
 
 // played counts one finished listen of a track.
@@ -557,6 +563,7 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 	if !resp.HasArt {
 		_, resp.HasArt = s.Lib.FolderArt(clean)
 	}
+	resp.Loudness, _ = s.level(clean, abs)
 	if kind == sniff.VGM || kind == sniff.FFmpeg {
 		svc, missing := s.renderer(kind, false)
 		if svc == nil {
@@ -587,6 +594,44 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// level returns the measured loudness of a track, or queues the track for measuring. failed
+// means it cannot be measured (until the file changes).
+func (s *Server) level(clean, abs string) (lv *loudness.Level, failed bool) {
+	if s.Loud == nil {
+		return nil, false
+	}
+	if v, ok := s.Loud.Get(clean, abs); ok {
+		return &v, false
+	}
+	if s.Loud.Failed(clean, abs) {
+		return nil, true
+	}
+	s.Loud.Enqueue(clean)
+	return nil, false
+}
+
+// loudness answers 200 with the level once a track is measured, 202 while it waits its
+// turn, and 404 when it cannot be measured (no ffmpeg, or a file ffmpeg cannot read).
+func (s *Server) loudness(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Query().Get("p")
+	_, abs, err := s.Lib.Kind(p)
+	if err != nil {
+		s.fail(w, err, "loudness", p)
+		return
+	}
+	lv, failed := s.level(library.CleanRel(p), abs)
+	switch {
+	case lv != nil:
+		writeJSON(w, http.StatusOK, lv)
+	case s.Loud == nil:
+		writeErr(w, http.StatusNotFound, "loudness is measured with ffmpeg, which is not installed on the server")
+	case failed:
+		writeErr(w, http.StatusNotFound, "this file could not be measured")
+	default:
+		writeJSON(w, http.StatusAccepted, map[string]bool{"pending": true})
+	}
 }
 
 var artTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
@@ -696,10 +741,14 @@ func (s *Server) prefetch(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	if kind, abs, err := s.Lib.Kind(body.Path); err == nil && (kind == sniff.VGM || kind == sniff.FFmpeg) {
+	kind, abs, err := s.Lib.Kind(body.Path)
+	if err == nil && (kind == sniff.VGM || kind == sniff.FFmpeg) {
 		if svc, _ := s.renderer(kind, false); svc != nil {
 			svc.Prefetch(abs)
 		}
+	}
+	if err == nil {
+		s.level(library.CleanRel(body.Path), abs) // measure the next track before it starts
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
@@ -863,7 +912,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
-	var v store.Settings
+	v := s.Store.Settings() // a field the client leaves out (an older app) keeps its value
 	if !readJSON(w, r, &v) {
 		return
 	}

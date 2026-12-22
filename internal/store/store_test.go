@@ -79,12 +79,12 @@ func TestSettingsNormalizeAndPersist(t *testing.T) {
 	s, p := open(t)
 	got, err := s.SetSettings(Settings{
 		Shuffle: true, Repeat: "weird", Volume: 7, LoopMode: "???", LoopCount: 99,
-		FadeSeconds: -3, VizMode: "disco", SkipGuard: true,
+		FadeSeconds: -3, VizMode: "disco", SkipGuard: true, EvenVolume: "loud",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{Shuffle: true, Repeat: "off", Volume: 1, LoopMode: "count", LoopCount: 20, FadeSeconds: 0, VizMode: "bars", SkipGuard: true}
+	want := Settings{Shuffle: true, Repeat: "off", Volume: 1, LoopMode: "count", LoopCount: 20, FadeSeconds: 0, VizMode: "bars", SkipGuard: true, EvenVolume: "standard"}
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}
@@ -99,8 +99,8 @@ func TestNormalizeBounds(t *testing.T) {
 		in   Settings
 		want Settings
 	}{
-		{Settings{Repeat: "one", LoopMode: "forever", VizMode: "scope", Volume: 0.5, LoopCount: 3, FadeSeconds: 30}, Settings{Repeat: "one", LoopMode: "forever", VizMode: "scope", Volume: 0.5, LoopCount: 3, FadeSeconds: 30}},
-		{Settings{Repeat: "all", LoopMode: "once", VizMode: "off", Volume: -1, LoopCount: 0, FadeSeconds: 31}, Settings{Repeat: "all", LoopMode: "once", VizMode: "off", Volume: 0, LoopCount: 2, FadeSeconds: 30}},
+		{Settings{Repeat: "one", LoopMode: "forever", VizMode: "scope", Volume: 0.5, LoopCount: 3, FadeSeconds: 30, EvenVolume: "quiet"}, Settings{Repeat: "one", LoopMode: "forever", VizMode: "scope", Volume: 0.5, LoopCount: 3, FadeSeconds: 30, EvenVolume: "quiet"}},
+		{Settings{Repeat: "all", LoopMode: "once", VizMode: "off", Volume: -1, LoopCount: 0, FadeSeconds: 31, EvenVolume: "off"}, Settings{Repeat: "all", LoopMode: "once", VizMode: "off", Volume: 0, LoopCount: 2, FadeSeconds: 30, EvenVolume: "off"}},
 	}
 	for i, c := range cases {
 		if got := c.in.Normalize(); got != c.want {
